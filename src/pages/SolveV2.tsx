@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useParams } from "react-router-dom";
 import styled from "styled-components";
@@ -64,7 +64,10 @@ function SolveProblem() {
   const [submitError, setSubmitError] = useState<string[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
   const testConsoleRef = useRef<HTMLUListElement>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
   const [resetModal] = useModals(1);
+
+  useEffect(() => () => streamAbortRef.current?.abort(), []);
 
   const problemTabs = [...(recruiting?.problem_status ?? [])].sort(
     (a, b) => a.num - b.num,
@@ -82,6 +85,9 @@ function SolveProblem() {
     setTestResults([]);
     setSubmitError([]);
 
+    const abortController = new AbortController();
+    streamAbortRef.current = abortController;
+
     try {
       await postProblemSubmissionV2({
         problem_id: problemNumber,
@@ -91,6 +97,7 @@ function SolveProblem() {
         extra_testcases: [],
       });
     } catch (e) {
+      if (abortController.signal.aborted) return;
       setActionError(
         await resolveApiErrorMessage(
           e,
@@ -101,9 +108,12 @@ function SolveProblem() {
       return;
     }
 
+    if (abortController.signal.aborted) return;
+
     try {
       for await (const { data, type } of getProblemSubmissionV2(
         problemNumber,
+        abortController.signal,
       )) {
         switch (type) {
           case "skip":
@@ -119,6 +129,10 @@ function SolveProblem() {
             }
             break;
           case "error":
+            if (data.code === "JUDGE_UNAVAILABLE") {
+              setActionError(data.detail);
+              break;
+            }
             flushSync(() => {
               setSubmitError((prev) => [...prev, data.detail]);
             });
@@ -136,6 +150,7 @@ function SolveProblem() {
         }
       }
     } catch (e) {
+      if (abortController.signal.aborted) return;
       setActionError(
         await resolveApiErrorMessage(
           e,
@@ -143,6 +158,9 @@ function SolveProblem() {
         ),
       );
     } finally {
+      if (streamAbortRef.current === abortController) {
+        streamAbortRef.current = null;
+      }
       setIsSubmitting(false);
       queryClient.invalidateQueries(["recruiting"]);
     }

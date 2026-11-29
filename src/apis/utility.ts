@@ -156,10 +156,12 @@ export const sseRequest = <Response extends { type: string; data: unknown }>(
   header: HeadersInit = {},
   authorized = true,
   method: "GET" | "POST" = "POST",
+  signal?: AbortSignal,
 ): AsyncIterable<Response> => ({
   async *[Symbol.asyncIterator]() {
     const response = await fetch(`${BASE_URL}${url}`, {
       method,
+      signal,
       headers: {
         ...defaultCommonHeader,
         ...defaultPostHeader,
