@@ -29,10 +29,16 @@ export const postProblemSubmissionV2 = (
     true,
   );
 
-export const getProblemSubmissionV2 = (problem_id: number) =>
+export const getProblemSubmissionV2 = (
+  problem_id: number,
+  signal?: AbortSignal,
+) =>
   sseRequest<
     | { type: "skip"; data: { items: [] } }
     | { type: "message"; data: { items: ProblemSubmissionResultV2[] } }
-    | { type: "error"; data: { detail: string } }
+    | {
+        type: "error";
+        data: { code?: "JUDGE_UNAVAILABLE"; detail: string };
+      }
     | { type: "unknown"; data: unknown }
-  >(`/v2/problems/${problem_id}/submission`, {}, {}, true, "GET");
+  >(`/v2/problems/${problem_id}/submission`, {}, {}, true, "GET", signal);
