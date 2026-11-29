@@ -85,6 +85,9 @@ function SolveProblem() {
     setTestResults([]);
     setSubmitError([]);
 
+    const abortController = new AbortController();
+    streamAbortRef.current = abortController;
+
     try {
       await postProblemSubmissionV2({
         problem_id: problemNumber,
@@ -94,6 +97,7 @@ function SolveProblem() {
         extra_testcases: [],
       });
     } catch (e) {
+      if (abortController.signal.aborted) return;
       setActionError(
         await resolveApiErrorMessage(
           e,
@@ -104,8 +108,7 @@ function SolveProblem() {
       return;
     }
 
-    const abortController = new AbortController();
-    streamAbortRef.current = abortController;
+    if (abortController.signal.aborted) return;
 
     try {
       for await (const { data, type } of getProblemSubmissionV2(
